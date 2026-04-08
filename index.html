@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="ko" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Space Dodge</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&amp;family=Rajdhani:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+html, body { margin:0; padding:0; height:100%; width:100%; overflow:hidden; background:#0a0e27; font-family:'Rajdhani',sans-serif; }
+#wrap { width:100%; height:100%; position:relative; }
+canvas { display:block; width:100%; height:100%; touch-action:none; }
+
+/* 네온 글로우 효과 */
+.neon-text { text-shadow: 0 0 7px #0ff, 0 0 20px #0ff, 0 0 40px #0ff; }
+.neon-pink { text-shadow: 0 0 7px #f0f, 0 0 20px #f0f, 0 0 40px #f0f; }
+
+/* HUD 오버레이 */
+#hud { position:absolute; top:0; left:0; width:100%; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; pointer-events:none; z-index:10; box-sizing:border-box; }
+.hud-box { background:rgba(10,14,39,0.7); border:1px solid rgba(0,255,255,0.3); border-radius:8px; padding:6px 14px; backdrop-filter:blur(6px); }
+.hud-label { font-family:'Rajdhani',sans-serif; font-size:11px; color:rgba(0,255,255,0.6); text-transform:uppercase; letter-spacing:2px; }
+.hud-value { font-family:'Orbitron',sans-serif; font-size:20px; color:#0ff; }
+
+/* 메뉴 화면 */
+#menu, #gameover { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:20; background:rgba(6,8,22,0.92); backdrop-filter:blur(8px); }
+#gameover { display:none; }
+
+.btn-neon { font-family:'Orbitron',sans-serif; font-size:16px; color:#0ff; background:transparent; border:2px solid #0ff; padding:14px 40px; border-radius:8px; cursor:pointer; transition:all 0.3s; text-transform:uppercase; letter-spacing:3px; pointer-events:auto; }
+.btn-neon:hover, .btn-neon:active { background:rgba(0,255,255,0.15); box-shadow:0 0 20px rgba(0,255,255,0.4); }
+
+/* 모바일 터치 컨트롤 */
+#touch-controls { display:none; position:absolute; bottom:20px; left:0; width:100%; justify-content:space-between; padding:0 20px; box-sizing:border-box; z-index:10; pointer-events:none; }
+.touch-btn { pointer-events:auto; width:72px; height:72px; border-radius:50%; background:rgba(0,255,255,0.1); border:2px solid rgba(0,255,255,0.4); display:flex; align-items:center; justify-content:center; color:rgba(0,255,255,0.7); -webkit-tap-highlight-color:transparent; user-select:none; }
+.touch-btn:active { background:rgba(0,255,255,0.3); }
+
+@media (hover:none) and (pointer:coarse) {
+  #touch-controls { display:flex !important; }
+}
+</style>
+  <style>body { box-sizing: border-box; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body>
+  <div id="wrap">
+   <canvas id="c"></canvas><!-- HUD -->
+   <div id="hud" style="display:none;">
+    <div class="hud-box">
+     <div class="hud-label">
+      Score
+     </div>
+     <div class="hud-value" id="scoreVal">
+      0
+     </div>
+    </div>
+    <div class="hud-box">
+     <div class="hud-label">
+      Level
+     </div>
+     <div class="hud-value" id="levelVal">
+      1
+     </div>
+    </div>
+   </div><!-- 시작 메뉴 -->
+   <div id="menu">
+    <div style="font-family:'Orbitron',sans-serif; font-size:clamp(28px,6vw,52px); font-weight:900; color:#fff; margin-bottom:8px;" class="neon-text" id="titleText">
+     SPACE DODGE
+    </div>
+    <p style="color:rgba(0,255,255,0.5); font-size:14px; letter-spacing:4px; margin-bottom:40px;">SURVIVE THE COSMOS</p><button class="btn-neon" id="startBtn"><i data-lucide="play" style="display:inline-block;vertical-align:middle;width:18px;height:18px;margin-right:8px;"></i>START</button>
+    <p style="color:rgba(255,255,255,0.3); font-size:12px; margin-top:24px; letter-spacing:1px;">← → or touch to move</p>
+   </div><!-- 게임오버 -->
+   <div id="gameover">
+    <div style="font-family:'Orbitron',sans-serif; font-size:clamp(24px,5vw,42px); font-weight:700; color:#f0f; margin-bottom:8px;" class="neon-pink">
+     GAME OVER
+    </div>
+    <p style="color:rgba(255,0,255,0.5); font-size:13px; letter-spacing:3px; margin-bottom:20px;">YOUR JOURNEY ENDS</p>
+    <div style="font-family:'Orbitron',sans-serif; font-size:clamp(36px,8vw,64px); color:#fff; margin-bottom:6px;" class="neon-text" id="finalScore">
+     0
+    </div>
+    <p style="color:rgba(0,255,255,0.5); font-size:12px; letter-spacing:3px; margin-bottom:8px;">SCORE</p>
+    <div style="font-family:'Orbitron',sans-serif; font-size:18px; color:#ffe066; margin-bottom:30px;" id="bestScore">
+     BEST: 0
+    </div><button class="btn-neon" id="retryBtn"><i data-lucide="rotate-ccw" style="display:inline-block;vertical-align:middle;width:18px;height:18px;margin-right:8px;"></i>RETRY</button>
+   </div><!-- 모바일 터치 버튼 -->
+   <div id="touch-controls"><button class="touch-btn" id="leftBtn"><i data-lucide="chevron-left" style="width:32px;height:32px;"></i></button> <button class="touch-btn" id="rightBtn"><i data-lucide="chevron-right" style="width:32px;height:32px;"></i></button>
+   </div>
+  </div>
+  <script>
+// ========== SDK 초기화 ==========
+const defaultConfig = {
+  game_title: "SPACE DODGE",
+  background_color: "#0a0e27",
+  surface_color: "#141833",
+  text_color: "#00ffff",
+  primary_action_color: "#ff00ff",
+  secondary_action_color: "#ffe066",
+  font_family: "Orbitron",
+  font_size: 16
+};
+
+function applyConfig(cfg) {
+  const t = cfg.game_title || defaultConfig.game_title;
+  const el = document.getElementById('titleText');
+  if (el) el.textContent = t;
+}
+
+window.elementSdk.init({
+  defaultConfig,
+  onConfigChange: async (cfg) => applyConfig(cfg),
+  mapToCapabilities: (cfg) => ({
+    recolorables: [
+      { get:()=>cfg.background_color||defaultConfig.background_color, set:v=>{cfg.background_color=v;window.elementSdk.setConfig({background_color:v})} },
+      { get:()=>cfg.surface_color||defaultConfig.surface_color, set:v=>{cfg.surface_color=v;window.elementSdk.setConfig({surface_color:v})} },
+      { get:()=>cfg.text_color||defaultConfig.text_color, set:v=>{cfg.text_color=v;window.elementSdk.setConfig({text_color:v})} },
+      { get:()=>cfg.primary_action_color||defaultConfig.primary_action_color, set:v=>{cfg.primary_action_color=v;window.elementSdk.setConfig({primary_action_color:v})} },
+      { get:()=>cfg.secondary_action_color||defaultConfig.secondary_action_color, set:v=>{cfg.secondary_action_color=v;window.elementSdk.setConfig({secondary_action_color:v})} },
+    ],
+    borderables: [],
+    fontEditable: { get:()=>cfg.font_family||defaultConfig.font_family, set:v=>{cfg.font_family=v;window.elementSdk.setConfig({font_family:v})} },
+    fontSizeable: { get:()=>cfg.font_size||defaultConfig.font_size, set:v=>{cfg.font_size=v;window.elementSdk.setConfig({font_size:v})} }
+  }),
+  mapToEditPanelValues: (cfg) => new Map([["game_title", cfg.game_title || defaultConfig.game_title]])
+});
+
+// ========== 게임 코드 시작 ==========
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+// --- 게임 상태 변수 ---
+let W, H;                    // 캔버스 너비/높이
+let player;                  // 플레이어 객체
+let obstacles = [];          // 장애물 배열
+let stars = [];              // 배경 별 배열
+let particles = [];          // 파티클 이펙트 배열
+let score = 0;               // 현재 점수
+let bestScoreVal = 0;        // 최고 점수
+let level = 1;               // 현재 레벨
+let gameSpeed = 2;           // 장애물 기본 속도
+let spawnTimer = 0;          // 장애물 생성 타이머
+let running = false;         // 게임 실행 중 여부
+let animId = null;           // 애니메이션 프레임 ID
+let keys = {};               // 키보드 입력 상태
+let touchDir = 0;            // 모바일 터치 방향 (-1, 0, 1)
+let frameCount = 0;          // 프레임 카운터
+
+// 네온 색상 팔레트
+const NEON = ['#0ff','#f0f','#0f0','#ff0','#f60','#f06'];
+
+// --- 캔버스 크기 조정 ---
+function resize() {
+  W = canvas.width = canvas.offsetWidth;
+  H = canvas.height = canvas.offsetHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// --- 별 초기화 (배경 장식) ---
+function initStars() {
+  stars = [];
+  for (let i = 0; i < 120; i++) {
+    stars.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: Math.random() * 1.5 + 0.3,       // 별 크기
+      speed: Math.random() * 0.5 + 0.2,    // 이동 속도
+      flicker: Math.random() * Math.PI * 2  // 깜빡임 위상
+    });
+  }
+}
+
+// --- 플레이어 초기화 ---
+function initPlayer() {
+  const size = Math.min(W, H) * 0.05;
+  player = {
+    x: W / 2,
+    y: H - size * 3,
+    w: size * 1.2,
+    h: size * 1.6,
+    speed: W * 0.008,   // 이동 속도 (화면 비율)
+    trail: []            // 잔상 효과용
+  };
+}
+
+// --- 장애물 생성 ---
+function spawnObstacle() {
+  const minW = 20, maxW = 60;
+  const w = Math.random() * (maxW - minW) + minW;
+  obstacles.push({
+    x: Math.random() * (W - w),
+    y: -30,
+    w: w,
+    h: Math.random() * 15 + 10,
+    speed: gameSpeed + Math.random() * 2,
+    color: NEON[Math.floor(Math.random() * NEON.length)],
+    rot: Math.random() * 0.04 - 0.02  // 약간의 회전
+  });
+}
+
+// --- 파티클 폭발 효과 ---
+function explode(x, y) {
+  for (let i = 0; i < 30; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const spd = Math.random() * 5 + 1;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd,
+      life: 1,
+      color: NEON[Math.floor(Math.random() * NEON.length)],
+      r: Math.random() * 3 + 1
+    });
+  }
+}
+
+// ========== 그리기 함수들 ==========
+
+// 배경 별 그리기
+function drawStars() {
+  stars.forEach(s => {
+    s.y += s.speed + gameSpeed * 0.3;
+    s.flicker += 0.03;
+    if (s.y > H) { s.y = 0; s.x = Math.random() * W; }
+    const alpha = 0.4 + Math.sin(s.flicker) * 0.3;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(200,220,255,${alpha})`;
+    ctx.fill();
+  });
+}
+
+// 플레이어(우주선) 그리기
+function drawPlayer() {
+  const p = player;
+
+  // 잔상 효과
+  p.trail.push({ x: p.x, y: p.y });
+  if (p.trail.length > 6) p.trail.shift();
+  p.trail.forEach((t, i) => {
+    const a = (i / p.trail.length) * 0.2;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#0ff';
+    drawShipShape(t.x, p.y, p.w * 0.8, p.h * 0.8);
+    ctx.restore();
+  });
+
+  // 메인 우주선
+  ctx.save();
+  ctx.shadowColor = '#0ff';
+  ctx.shadowBlur = 20;
+  drawShipShape(p.x, p.y, p.w, p.h);
+  ctx.restore();
+
+  // 엔진 불꽃
+  const flameH = Math.random() * 8 + 8;
+  ctx.beginPath();
+  ctx.moveTo(p.x - p.w * 0.3, p.y + p.h * 0.4);
+  ctx.lineTo(p.x, p.y + p.h * 0.4 + flameH);
+  ctx.lineTo(p.x + p.w * 0.3, p.y + p.h * 0.4);
+  ctx.fillStyle = `rgba(255,${100+Math.random()*100},0,0.8)`;
+  ctx.fill();
+}
+
+function drawShipShape(x, y, w, h) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - h / 2);
+  ctx.lineTo(x + w / 2, y + h / 3);
+  ctx.lineTo(x + w / 4, y + h / 2);
+  ctx.lineTo(x - w / 4, y + h / 2);
+  ctx.lineTo(x - w / 2, y + h / 3);
+  ctx.closePath();
+  ctx.fillStyle = '#0ff';
+  ctx.fill();
+}
+
+// 장애물 그리기
+function drawObstacles() {
+  obstacles.forEach(o => {
+    ctx.save();
+    ctx.shadowColor = o.color;
+    ctx.shadowBlur = 15;
+    ctx.fillStyle = o.color;
+    ctx.translate(o.x + o.w / 2, o.y + o.h / 2);
+    ctx.fillRect(-o.w / 2, -o.h / 2, o.w, o.h);
+    ctx.restore();
+  });
+}
+
+// 파티클 그리기
+function drawParticles() {
+  particles.forEach(p => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = p.life;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+}
+
+// ========== 게임 로직 ==========
+
+function update() {
+  frameCount++;
+
+  // 점수 증가 (매 프레임)
+  score++;
+  document.getElementById('scoreVal').textContent = Math.floor(score / 10);
+
+  // 레벨 & 난이도 상승 (500점마다)
+  const newLevel = Math.floor(score / 500) + 1;
+  if (newLevel !== level) {
+    level = newLevel;
+    gameSpeed = 2 + level * 0.8;  // 레벨마다 속도 증가
+    document.getElementById('levelVal').textContent = level;
+  }
+
+  // 플레이어 이동
+  let dx = 0;
+  if (keys['ArrowLeft'] || keys['a']) dx = -1;
+  if (keys['ArrowRight'] || keys['d']) dx = 1;
+  if (touchDir) dx = touchDir;
+  player.x += dx * player.speed;
+  // 화면 밖 나가지 않도록
+  player.x = Math.max(player.w / 2, Math.min(W - player.w / 2, player.x));
+
+  // 장애물 생성 간격 (레벨에 따라 빨라짐)
+  spawnTimer++;
+  const spawnRate = Math.max(8, 30 - level * 3);
+  if (spawnTimer >= spawnRate) {
+    spawnObstacle();
+    spawnTimer = 0;
+  }
+
+  // 장애물 이동 & 충돌 검사
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i];
+    o.y += o.speed;
+    if (o.y > H + 40) { obstacles.splice(i, 1); continue; }
+
+    // AABB 충돌 검사
+    if (
+      player.x - player.w / 2 < o.x + o.w &&
+      player.x + player.w / 2 > o.x &&
+      player.y - player.h / 2 < o.y + o.h &&
+      player.y + player.h / 2 > o.y
+    ) {
+      gameOver();
+      return;
+    }
+  }
+
+  // 파티클 업데이트
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy;
+    p.life -= 0.02;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+// ========== 메인 루프 ==========
+function loop() {
+  ctx.clearRect(0, 0, W, H);
+
+  // 배경 그라데이션
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#050816');
+  grad.addColorStop(1, '#0a0e27');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  drawStars();
+
+  if (running) {
+    update();
+    drawObstacles();
+    drawPlayer();
+    drawParticles();
+  }
+
+  animId = requestAnimationFrame(loop);
+}
+
+// ========== 게임 시작/종료 ==========
+function startGame() {
+  document.getElementById('menu').style.display = 'none';
+  document.getElementById('gameover').style.display = 'none';
+  document.getElementById('hud').style.display = 'flex';
+  score = 0; level = 1; gameSpeed = 2; spawnTimer = 0; frameCount = 0;
+  obstacles = []; particles = [];
+  document.getElementById('scoreVal').textContent = '0';
+  document.getElementById('levelVal').textContent = '1';
+  resize();
+  initPlayer();
+  running = true;
+}
+
+function gameOver() {
+  running = false;
+  explode(player.x, player.y);
+  const finalS = Math.floor(score / 10);
+  if (finalS > bestScoreVal) bestScoreVal = finalS;
+  document.getElementById('finalScore').textContent = finalS;
+  document.getElementById('bestScore').textContent = 'BEST: ' + bestScoreVal;
+  // 짧은 딜레이 후 게임오버 화면 표시
+  setTimeout(() => {
+    document.getElementById('hud').style.display = 'none';
+    document.getElementById('gameover').style.display = 'flex';
+  }, 600);
+}
+
+// ========== 입력 처리 ==========
+document.addEventListener('keydown', e => { keys[e.key] = true; });
+document.addEventListener('keyup', e => { keys[e.key] = false; });
+
+// 모바일 터치 버튼
+const lBtn = document.getElementById('leftBtn');
+const rBtn = document.getElementById('rightBtn');
+lBtn.addEventListener('touchstart', e => { e.preventDefault(); touchDir = -1; });
+lBtn.addEventListener('touchend', e => { e.preventDefault(); touchDir = 0; });
+rBtn.addEventListener('touchstart', e => { e.preventDefault(); touchDir = 1; });
+rBtn.addEventListener('touchend', e => { e.preventDefault(); touchDir = 0; });
+
+// 스와이프/터치 이동 (캔버스 직접 터치)
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!running || !player) return;
+  player.x = e.touches[0].clientX;
+}, { passive: false });
+
+// 버튼 이벤트
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('retryBtn').addEventListener('click', startGame);
+
+// ========== 초기화 ==========
+initStars();
+lucide.createIcons();
+loop();
+</script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9e91bc48f7beeaa7',t:'MTc3NTY1NjE2OC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
